@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Live Player</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.7/hls.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%;
+    height: 100dvh;
+    width: 100%;
+    background: #0a0a0c;
+    font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  body {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ---------- ÜST BAR ---------- */
+  #topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 18px;
+    background: linear-gradient(180deg, #17171b, #131316);
+    border-bottom: 1px solid #232327;
+    flex-shrink: 0;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.25);
+    z-index: 5;
+  }
+  #topbar .brand-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  #topbar .brand-logo {
+    width: 28px; height: 28px;
+    border-radius: 7px;
+    background: linear-gradient(135deg, #4a90ff, #2b5fd0);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  #topbar .brand-logo svg { width: 16px; height: 16px; fill: #fff; }
+  #topbar .brand {
+    color: #fff;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+  }
+  #topbar .now-playing {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  #topbar .now-playing img {
+    width: 22px; height: 22px;
+    border-radius: 5px;
+    object-fit: contain;
+    background: #1c1c20;
+    display: none;
+  }
+  #topbar .current-channel {
+    color: #8b8b93;
+    font-size: 13px;
+  }
+
+  /* ---------- ANA ALAN ---------- */
+  #main {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+  }
+
+  /* ---------- VIDEO ALANI ---------- */
+  #videoArea {
+    flex: 1;
+    position: relative;
+    background: #000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+  }
+  video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #000;
+  }
+  #centerMsg {
+    position: absolute;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    color: #cfcfd4;
+    font-size: 14px;
+    pointer-events: none;
+  }
+  #centerMsg img {
+    width: 64px; height: 64px;
+    border-radius: 14px;
+    object-fit: contain;
+    background: #1c1c20;
+    padding: 8px;
+    display: none;
+  }
+  .spinner {
+    width: 34px; height: 34px;
+    border: 3px solid rgba(255,255,255,0.15);
+    border-top-color: #4a90ff;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    display: none;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #centerMsg .msg-text {
+    background: rgba(0,0,0,0.55);
+    padding: 8px 16px;
+    border-radius: 8px;
+  }
+
+  /* ---------- KONTROL ÇUBUĞU (video üstünde overlay) ---------- */
+  #controls {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 10px;
+    padding: 10px 12px;
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+    background: linear-gradient(to top, rgba(0,0,0,0.85), rgba(0,0,0,0));
+    transition: opacity 0.25s ease;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  #controls::-webkit-scrollbar { display: none; }
+  #videoArea.controls-hidden #controls {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .ctrl-btn {
+    background: rgba(255,255,255,0.08);
+    border: none;
+    color: #fff;
+    width: 42px;
+    height: 42px;
+    min-width: 42px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    touch-action: manipulation;
+  }
+  .ctrl-btn:hover, .ctrl-btn:focus {
+    background: rgba(255,255,255,0.2);
+    outline: 2px solid #4a90ff;
+  }
+  .ctrl-btn svg { width: 20px; height: 20px; fill: #fff; }
+
+  #volumeWrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  #volumeSlider {
+    width: 90px;
+    accent-color: #4a90ff;
+    cursor: pointer;
+  }
+
+  #liveTag {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #ff4747;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    margin-left: 4px;
+  }
+  #liveTag .dot {
+    width: 8px; height: 8px;
+    background: #ff4747;
+    border-radius: 50%;
+  }
+
+  #spacer { flex: 1; }
+
+  #statusText {
+    color: #cfcfd4;
+    font-size: 13px;
+    margin-right: 4px;
+    white-space: nowrap;
+  }
+
+  /* ---------- KANAL LİSTESİ (sağ panel) ---------- */
+  #channelPanel {
+    width: 280px;
+    flex-shrink: 0;
+    background: #131316;
+    border-left: 1px solid #232327;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
+  #channelList {
+    display: flex;
+    flex-direction: column;
+  }
+  #channelPanel h2 {
+    color: #8b8b93;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    padding: 16px 16px 10px;
+  }
+  .channel-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    margin: 2px 8px;
+    border-radius: 10px;
+    cursor: pointer;
+    border-left: 3px solid transparent;
+    color: #d5d5da;
+    font-size: 14px;
+    transition: background 0.15s ease;
+  }
+  .channel-item:hover, .channel-item:focus {
+    background: #1c1c20;
+    outline: none;
+  }
+  .channel-item.active {
+    background: #1c2433;
+    border-left-color: #4a90ff;
+    color: #fff;
+  }
+  .channel-logo {
+    width: 40px; height: 40px;
+    border-radius: 8px;
+    background: #1e1e23;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    overflow: hidden;
+    font-size: 12px;
+    font-weight: 700;
+    color: #9a9aa3;
+    border: 1px solid #2a2a2f;
+  }
+  .channel-logo img {
+    width: 100%; height: 100%;
+    object-fit: contain;
+  }
+  .channel-item.active .channel-logo {
+    border-color: #4a90ff;
+  }
+  .channel-info { flex: 1; min-width: 0; }
+  .channel-name {
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .channel-sub {
+    font-size: 11px;
+    color: #74747c;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 2px;
+  }
+  .channel-live-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: #444;
+    flex-shrink: 0;
+  }
+  .channel-item.active .channel-live-dot {
+    background: #ff4747;
+    box-shadow: 0 0 6px rgba(255,71,71,0.7);
+  }
+
+  /* ---------- MOBİL UYUMU ---------- */
+  @media (max-width: 768px) {
+    #topbar { padding: 8px 12px; }
+    #topbar .brand { font-size: 14px; }
+    #topbar .brand-logo { width: 24px; height: 24px; }
+    #topbar .current-channel { font-size: 11px; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #topbar .now-playing img { width: 18px; height: 18px; }
+
+    #main { flex-direction: column; min-height: 0; }
+
+    #videoArea { flex: 1 1 auto; min-height: 0; }
+
+    #channelPanel {
+      width: 100%;
+      height: 100px;
+      flex: 0 0 100px;
+      border-left: none;
+      border-top: 1px solid #232327;
+      overflow: hidden;
+      padding: 8px 0;
+    }
+    #channelPanel h2 { display: none; }
+    #channelList {
+      flex-direction: row;
+      align-items: center;
+      height: 100%;
+      overflow-x: auto;
+      overflow-y: hidden;
+      -webkit-overflow-scrolling: touch;
+      scroll-snap-type: x proximity;
+      padding: 0 8px;
+    }
+    .channel-item {
+      flex: 0 0 auto;
+      flex-direction: column;
+      justify-content: center;
+      min-width: 72px;
+      margin: 0 4px;
+      border-left: none;
+      border-bottom: 3px solid transparent;
+      border-radius: 10px;
+      text-align: center;
+      gap: 4px;
+      padding: 8px 6px;
+      scroll-snap-align: start;
+    }
+    .channel-item.active { border-left: none; border-bottom-color: #4a90ff; }
+    .channel-logo { width: 34px; height: 34px; }
+    .channel-info { width: 100%; }
+    .channel-name {
+      font-size: 11px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 68px;
+      margin: 0 auto;
+    }
+    .channel-sub { justify-content: center; }
+
+    /* Kontrol çubuğunu küçük ekrana sığdır */
+    #controls { gap: 8px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); }
+    .ctrl-btn { width: 38px; height: 38px; min-width: 38px; }
+    .ctrl-btn svg { width: 18px; height: 18px; }
+    #volumeSlider { width: 50px; }
+    #statusText { display: none; }
+    #liveTag { font-size: 0; gap: 0; margin-left: 0; }
+    #liveTag .dot { width: 8px; height: 8px; }
+  }
+
+  /* ---------- ÇOK KÜÇÜK EKRAN (dar telefonlar) ---------- */
+  @media (max-width: 360px) {
+    #volumeWrap { display: none; }
+  }
+
+  /* ---------- YATAY MOD (telefon fullscreen izleme) ---------- */
+  @media (max-width: 900px) and (orientation: landscape) {
+    #main { flex-direction: row; }
+    #topbar { padding: 6px 12px; }
+    #channelPanel {
+      width: 180px;
+      height: auto;
+      flex: 0 0 180px;
+      border-top: none;
+      border-left: 1px solid #232327;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 8px 0;
+    }
+    #channelList {
+      flex-direction: column;
+    }
+    .channel-item {
+      flex-direction: row;
+      min-width: auto;
+      margin: 2px 8px;
+      border-bottom: none;
+      border-left: 3px solid transparent;
+      text-align: left;
+    }
+    .channel-item.active { border-bottom: none; border-left-color: #4a90ff; }
+    .channel-name { max-width: none; }
+    .channel-logo { width: 34px; height: 34px; }
+  }
+
+  /* ---------- TV / D-PAD ODAK BÜYÜTME ---------- */
+  @media (min-width: 1200px) {
+    .ctrl-btn:focus, .channel-item:focus {
+      transform: scale(1.06);
+    }
+  }
+</style>
+</head>
+<body>
+
+  <div id="topbar">
+    <div class="brand-wrap">
+      <div class="brand-logo">
+        <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+      </div>
+      <div class="brand">Live TV</div>
+    </div>
+    <div class="now-playing">
+      <img id="topbarLogo" alt="">
+      <div class="current-channel" id="currentChannelLabel">Kanal seçiniz</div>
+    </div>
+  </div>
+
+  <div id="main">
+    <div id="videoArea">
+      <video id="video" playsinline autoplay></video>
+      <div id="centerMsg">
+        <img id="centerLogo" alt="">
+        <div class="spinner" id="spinner"></div>
+        <div class="msg-text" id="msgText"></div>
+      </div>
+
+      <div id="controls">
+        <button class="ctrl-btn" id="playPauseBtn" title="Oynat / Duraklat" tabindex="0">
+          <svg id="playIcon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          <svg id="pauseIcon" viewBox="0 0 24 24" style="display:none"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>
+        </button>
+
+        <button class="ctrl-btn" id="muteBtn" title="Sesi Kapat / Aç" tabindex="0">
+          <svg id="volIcon" viewBox="0 0 24 24"><path d="M3 10v4h4l5 5V5L7 10H3zm13.5 2A4.5 4.5 0 0 0 14 7.97v8.05A4.5 4.5 0 0 0 16.5 12z"/></svg>
+          <svg id="muteIcon" viewBox="0 0 24 24" style="display:none"><path d="M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.42.05-.63zM19 12c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4l-1.88 1.88L12 7.76V4z"/></svg>
+        </button>
+
+        <div id="volumeWrap">
+          <input type="range" id="volumeSlider" min="0" max="100" value="100" tabindex="0">
+        </div>
+
+        <div id="liveTag"><span class="dot"></span>CANLI</div>
+
+        <div id="spacer"></div>
+
+        <span id="statusText">Hazır</span>
+
+        <button class="ctrl-btn" id="fullscreenBtn" title="Tam Ekran" tabindex="0">
+          <svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div id="channelPanel">
+      <h2>Kanallar</h2>
+      <div id="channelList"></div>
+    </div>
+  </div>
+
+<script>
+/* ======================================================
+   KANAL LİSTESİ — kendi yayın linklerinizi ve logolarınızı girin
+   logo: boş bırakılırsa kanal adının ilk harfi gösterilir
+   ====================================================== */
+const channels = [
+  { name: "Bein Sports 1", url: "https://2bhscdn.live/701/tracks-v1a1/mono.css", logo: "" },
+  { name: "Bein Sports 2", url: "https://2bhscdn.live/702/tracks-v1a1/mono.css", logo: "" },
+  { name: "Bein Sports 3", url: "https://2bhscdn.live/703/tracks-a1/mono.css", logo: "" },
+  { name: "Bein Sports 4", url: "https://2bhscdn.live/704/tracks-v1a1/mono.css", logo: "" },
+  { name: "S Sport 1", url: "https://2bhscdn.live/705/tracks-v1a1/mono.css", logo: "" },
+  { name: "S Sport 2", url: "https://2bhscdn.live/730/tracks-v1a1/mono.css", logo: "" },
+  { name: "Tivibu Spor 1", url: "https://2bhscdn.live/708/tracks-v1a1/mono.css", logo: "" },
+  { name: "Tivibu Spor 2", url: "https://2bhscdn.live/711/tracks-v1a1/mono.css", logo: "" },
+  { name: "Tivibu Spor 3", url: "https://2bhscdn.live/712/tracks-v1a1/mono.css", logo: "" },
+  { name: "Trt Spor", url: "https://2bhscdn.live/726/tracks-v1a1/mono.css", logo: "" },
+  { name: "A Spor", url: "https://2bhscdn.live/709/tracks-v1a1/mono.css", logo: "" },
+  { name: "FB TV", url: "https://2bhscdn.live/fb/tracks-v1a1/mono.css", logo: "" },
+  { name: "Spor Smart", url: "https://2bhscdn.live/707/tracks-v1a1/mono.css", logo: "" },
+];
+/* ====================================================== */
+
+const video = document.getElementById('video');
+const videoArea = document.getElementById('videoArea');
+const playPauseBtn = document.getElementById('playPauseBtn');
+const playIcon = document.getElementById('playIcon');
+const pauseIcon = document.getElementById('pauseIcon');
+const muteBtn = document.getElementById('muteBtn');
+const volIcon = document.getElementById('volIcon');
+const muteIcon = document.getElementById('muteIcon');
+const volumeSlider = document.getElementById('volumeSlider');
+const fullscreenBtn = document.getElementById('fullscreenBtn');
+const statusText = document.getElementById('statusText');
+const centerMsg = document.getElementById('centerMsg');
+const centerLogo = document.getElementById('centerLogo');
+const spinner = document.getElementById('spinner');
+const msgText = document.getElementById('msgText');
+const channelList = document.getElementById('channelList');
+const currentChannelLabel = document.getElementById('currentChannelLabel');
+const topbarLogo = document.getElementById('topbarLogo');
+
+let hls = null;
+let currentIndex = -1;
+let hideControlsTimer = null;
+
+function setStatus(text) { statusText.textContent = text; }
+
+function showCenterMsg(text, showSpinner, logoUrl) {
+  const hasContent = !!text || showSpinner;
+  centerMsg.style.display = hasContent ? 'flex' : 'none';
+  msgText.textContent = text || '';
+  msgText.style.display = text ? 'block' : 'none';
+  spinner.style.display = showSpinner ? 'block' : 'none';
+  if (logoUrl) {
+    centerLogo.src = logoUrl;
+    centerLogo.style.display = 'block';
+  } else {
+    centerLogo.style.display = 'none';
+  }
+}
+
+function initials(name) {
+  return name.replace(/[^A-Za-zÇĞİÖŞÜçğıöşü0-9]/g, '').slice(0, 2).toUpperCase() || '?';
+}
+
+/* ---------- Kanal listesini oluştur ---------- */
+channels.forEach((ch, i) => {
+  const item = document.createElement('div');
+  item.className = 'channel-item';
+  item.tabIndex = 0;
+
+  const logoHtml = ch.logo
+    ? `<img src="${ch.logo}" alt="${ch.name}" onerror="this.parentElement.textContent='${initials(ch.name)}'">`
+    : initials(ch.name);
+
+  item.innerHTML = `
+    <div class="channel-logo">${logoHtml}</div>
+    <div class="channel-info">
+      <div class="channel-name">${ch.name}</div>
+      <div class="channel-sub"><span class="channel-live-dot"></span>Kanal ${i + 1}</div>
+    </div>
+  `;
+  item.addEventListener('click', () => loadChannel(i));
+  item.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') loadChannel(i);
+  });
+  channelList.appendChild(item);
+});
+
+function loadChannel(index) {
+  currentIndex = index;
+  const ch = channels[index];
+  currentChannelLabel.textContent = ch.name;
+
+  if (ch.logo) {
+    topbarLogo.src = ch.logo;
+    topbarLogo.style.display = 'block';
+    topbarLogo.onerror = () => { topbarLogo.style.display = 'none'; };
+  } else {
+    topbarLogo.style.display = 'none';
+  }
+
+  document.querySelectorAll('.channel-item').forEach((el, i) => {
+    el.classList.toggle('active', i === index);
+  });
+
+  if (hls) { hls.destroy(); hls = null; }
+  video.pause();
+
+  showCenterMsg('Yükleniyor...', true, ch.logo);
+  setStatus('Bağlanıyor...');
+
+  if (Hls.isSupported()) {
+    hls = new Hls({ liveSyncDuration: 3, liveMaxLatencyDuration: 10 });
+    hls.loadSource(ch.url);
+    hls.attachMedia(video);
+    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      showCenterMsg('', false);
+      video.play();
+    });
+    hls.on(Hls.Events.ERROR, (event, data) => {
+      if (data.fatal) {
+        setStatus('Hata: ' + data.type);
+        showCenterMsg('Yayına bağlanılamadı', false, ch.logo);
+      }
+    });
+  } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+    video.src = ch.url;
+    video.play();
+    showCenterMsg('', false);
+  } else {
+    setStatus('Tarayıcı desteklemiyor');
+    showCenterMsg('Bu cihaz HLS desteklemiyor', false, ch.logo);
+  }
+}
+
+/* ---------- Oynat / Duraklat ---------- */
+function updatePlayIcon() {
+  const playing = !video.paused && !video.ended;
+  playIcon.style.display = playing ? 'none' : 'block';
+  pauseIcon.style.display = playing ? 'block' : 'none';
+}
+playPauseBtn.addEventListener('click', () => {
+  if (currentIndex === -1) { loadChannel(0); return; }
+  if (video.paused) video.play(); else video.pause();
+});
+video.addEventListener('play', updatePlayIcon);
+video.addEventListener('pause', updatePlayIcon);
+video.addEventListener('waiting', () => setStatus('Arabelleğe alınıyor...'));
+video.addEventListener('playing', () => { setStatus('Yayında'); showCenterMsg('', false); });
+
+/* ---------- Ses / Sessize alma ---------- */
+function updateMuteIcon() {
+  const muted = video.muted || video.volume === 0;
+  volIcon.style.display = muted ? 'none' : 'block';
+  muteIcon.style.display = muted ? 'block' : 'none';
+}
+muteBtn.addEventListener('click', () => {
+  video.muted = !video.muted;
+  if (!video.muted && video.volume === 0) {
+    video.volume = 1;
+    volumeSlider.value = 100;
+  }
+  updateMuteIcon();
+});
+volumeSlider.addEventListener('input', () => {
+  video.volume = volumeSlider.value / 100;
+  video.muted = video.volume === 0;
+  updateMuteIcon();
+});
+
+/* ---------- Tam ekran ---------- */
+fullscreenBtn.addEventListener('click', () => {
+  if (!document.fullscreenElement) {
+    (videoArea.requestFullscreen || videoArea.webkitRequestFullscreen || videoArea.msRequestFullscreen)
+      .call(videoArea);
+  } else {
+    (document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen)
+      .call(document);
+  }
+});
+
+/* ---------- Kontrolleri otomatik gizle (fare/dokunma hareketsizken) ---------- */
+function resetHideTimer() {
+  videoArea.classList.remove('controls-hidden');
+  clearTimeout(hideControlsTimer);
+  hideControlsTimer = setTimeout(() => {
+    if (!video.paused) videoArea.classList.add('controls-hidden');
+  }, 4000);
+}
+['mousemove', 'touchstart', 'keydown'].forEach(evt =>
+  videoArea.addEventListener(evt, resetHideTimer)
+);
+resetHideTimer();
+
+/* ---------- Klavye / TV kumandası kısayolları ---------- */
+document.addEventListener('keydown', (e) => {
+  switch (e.key) {
+    case ' ':
+    case 'Enter':
+      if (document.activeElement === playPauseBtn || document.activeElement === document.body) {
+        e.preventDefault();
+        if (video.paused) video.play(); else video.pause();
+      }
+      break;
+    case 'ArrowUp':
+      volumeSlider.value = Math.min(100, +volumeSlider.value + 5);
+      video.volume = volumeSlider.value / 100;
+      video.muted = false;
+      updateMuteIcon();
+      break;
+    case 'ArrowDown':
+      volumeSlider.value = Math.max(0, +volumeSlider.value - 5);
+      video.volume = volumeSlider.value / 100;
+      updateMuteIcon();
+      break;
+    case 'm':
+    case 'M':
+      video.muted = !video.muted;
+      updateMuteIcon();
+      break;
+    case 'f':
+    case 'F':
+      fullscreenBtn.click();
+      break;
+  }
+});
+
+/* ---------- Başlangıç: ilk kanalı otomatik yükle ---------- */
+loadChannel(0);
+</script>
+
+</body>
+</html>
